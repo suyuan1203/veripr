@@ -17,7 +17,7 @@ Sandboxed multi-agent pull request reviewer and unit-test verifier written in Go
 go test -v ./...
 ```
 
-### 2. Run against a real Go repository
+### 2. Run CLI against a local Go repository
 
 ```bash
 export LLM_API_KEY="your-api-key"
@@ -25,6 +25,26 @@ export LLM_BASE_URL="https://api.openai.com/v1" # or DeepSeek / OpenRouter endpo
 export LLM_MODEL="gpt-4o-mini"
 
 go run ./cmd/veripr -repo /path/to/go-repo -diff /path/to/pr.diff -sandbox local
+```
+
+### 3. Run HTTP Server (REST API + SSE Live Traces + GitHub Webhook)
+
+```bash
+export LLM_API_KEY="your-api-key"
+export GITHUB_WEBHOOK_SECRET="optional-webhook-secret"
+export GITHUB_TOKEN="optional-github-token-for-pr-comments"
+
+go run ./cmd/server -addr :8080 -sandbox local
+```
+
+Trigger a local review and stream live agent traces via SSE:
+
+```bash
+curl -X POST http://localhost:8080/api/reviews \
+  -H "Content-Type: application/json" \
+  -d '{"repo_path": "../veripr-sample"}'
+
+curl -N http://localhost:8080/api/reviews/<job-id>/stream
 ```
 
 Switch `-sandbox docker` once Docker is installed to execute tests in an ephemeral `--network=none` container with CPU/memory/PID limits.
