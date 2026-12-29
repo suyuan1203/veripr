@@ -1,0 +1,6 @@
+{
+  "name": "05_clean_mutex_safe",
+  "kind": "clean",
+  "description": "Negative sample: concurrent counter updates are properly synchronized with sync.Mutex.",
+  "expected_bugs": []
+}

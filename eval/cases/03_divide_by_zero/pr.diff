@@ -1,0 +1,13 @@
+diff --git a/stats.go b/stats.go
+--- a/stats.go
++++ b/stats.go
+@@ -1,6 +1,10 @@
+ package case03
+ 
++func Average(nums []int) int {
++	sum := 0
++	for _, n := range nums {
++		sum += n
++	}
++	return sum / len(nums)
++}

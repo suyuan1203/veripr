@@ -1,0 +1,6 @@
+{
+  "name": "04_clean_nil_guarded",
+  "kind": "clean",
+  "description": "Negative sample: GetUser returns (nil, nil) on cache miss, and Greeting properly guards against nil.",
+  "expected_bugs": []
+}

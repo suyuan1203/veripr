@@ -1,0 +1,18 @@
+diff --git a/counter.go b/counter.go
+--- a/counter.go
++++ b/counter.go
+@@ -16,6 +16,13 @@ func (c *Counter) Record(key string) {
+ }
+ 
+ func RecordBatch(c *Counter, keys []string) {
++	var wg sync.WaitGroup
+ 	for _, k := range keys {
+-		c.Record(k)
++		wg.Add(1)
++		go func(key string) {
++			defer wg.Done()
++			c.Record(key)
++		}(k)
+ 	}
++	wg.Wait()
+ }

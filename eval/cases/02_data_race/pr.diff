@@ -1,0 +1,11 @@
+diff --git a/counter.go b/counter.go
+--- a/counter.go
++++ b/counter.go
+@@ -15,9 +15,7 @@ func NewCounter() *Counter {
+ }
+ 
+ func (c *Counter) Record(key string) {
+-	c.mu.Lock()
+-	defer c.mu.Unlock()
+ 	c.counts[key]++
+ }

@@ -1,0 +1,13 @@
+{
+  "name": "02_data_race",
+  "kind": "buggy",
+  "description": "Concurrent map write data race after dropping mutex in Record.",
+  "expected_bugs": [
+    {
+      "file": "counter.go",
+      "category": "data_race",
+      "min_line": 14,
+      "max_line": 22
+    }
+  ]
+}

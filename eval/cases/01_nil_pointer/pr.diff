@@ -1,0 +1,10 @@
+diff --git a/user.go b/user.go
+--- a/user.go
++++ b/user.go
+@@ -12,7 +12,7 @@ func GetUser(id string) (*User, error) {
+ 	if id == "1" {
+ 		return &User{Name: "Alice"}, nil
+ 	}
+-	return nil, errors.New("not found")
++	return nil, nil
+ }

@@ -1,0 +1,13 @@
+{
+  "name": "03_divide_by_zero",
+  "kind": "buggy",
+  "description": "Integer division by zero when Average is called with an empty slice.",
+  "expected_bugs": [
+    {
+      "file": "stats.go",
+      "category": "logic_bug",
+      "min_line": 3,
+      "max_line": 12
+    }
+  ]
+}

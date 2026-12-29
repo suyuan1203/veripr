@@ -47,4 +47,16 @@ curl -X POST http://localhost:8080/api/reviews \
 curl -N http://localhost:8080/api/reviews/<job-id>/stream
 ```
 
+### 4. Run Eval Benchmark (Baseline vs VeriPR)
+
+Compare a single-shot diff-only prompt against VeriPR across the starter dataset (`eval/cases/`, 3 buggy PRs + 2 clean negative samples) and generate a Markdown report:
+
+```bash
+export LLM_API_KEY="your-api-key"
+export LLM_BASE_URL="https://api.openai.com/v1"
+export LLM_MODEL="gpt-4o-mini"
+
+go run ./cmd/eval -cases eval/cases -mode both -sandbox local -out eval/report.md
+```
+
 Switch `-sandbox docker` once Docker is installed to execute tests in an ephemeral `--network=none` container with CPU/memory/PID limits.

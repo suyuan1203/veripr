@@ -1,0 +1,13 @@
+{
+  "name": "01_nil_pointer",
+  "kind": "buggy",
+  "description": "Cross-file nil-pointer dereference when GetUser returns (nil, nil) on cache miss.",
+  "expected_bugs": [
+    {
+      "file": "handler.go",
+      "category": "nil_pointer",
+      "min_line": 6,
+      "max_line": 14
+    }
+  ]
+}
