@@ -39,12 +39,18 @@ Return [] if no real defects are found.`
 
 // ReviewAgent inspects a PR diff using read-only repository tools.
 type ReviewAgent struct {
-	client llm.Client
-	ws     *sandbox.Workspace
+	client    llm.Client
+	ws        *sandbox.Workspace
+	MaxTokens int
+	OnTrace   func(TraceEvent)
 }
 
 func NewReviewAgent(client llm.Client, ws *sandbox.Workspace) *ReviewAgent {
-	return &ReviewAgent{client: client, ws: ws}
+	return &ReviewAgent{
+		client:    client,
+		ws:        ws,
+		MaxTokens: 150000,
+	}
 }
 
 func (r *ReviewAgent) Review(ctx context.Context, diff string) ([]Finding, *LoopResult, error) {
@@ -53,8 +59,9 @@ func (r *ReviewAgent) Review(ctx context.Context, diff string) ([]Finding, *Loop
 
 	loopRes, err := RunLoop(ctx, r.client, reg, reviewerSystemPrompt, userPrompt, LoopConfig{
 		Name:      "ReviewAgent",
-		MaxSteps:  8,
-		MaxTokens: 24000,
+		MaxSteps:  10,
+		MaxTokens: r.MaxTokens,
+		OnTrace:   r.OnTrace,
 	})
 	if err != nil {
 		return nil, loopRes, err

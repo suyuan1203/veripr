@@ -41,12 +41,18 @@ Given a suspected bug finding, your job is to:
 
 // VerifierAgent writes reproduction tests and executes them in the sandbox.
 type VerifierAgent struct {
-	client llm.Client
-	ws     *sandbox.Workspace
+	client    llm.Client
+	ws        *sandbox.Workspace
+	MaxTokens int
+	OnTrace   func(TraceEvent)
 }
 
 func NewVerifierAgent(client llm.Client, ws *sandbox.Workspace) *VerifierAgent {
-	return &VerifierAgent{client: client, ws: ws}
+	return &VerifierAgent{
+		client:    client,
+		ws:        ws,
+		MaxTokens: 200000,
+	}
 }
 
 func (v *VerifierAgent) Verify(ctx context.Context, f Finding) (*VerifiedFinding, *LoopResult, error) {
@@ -56,8 +62,9 @@ func (v *VerifierAgent) Verify(ctx context.Context, f Finding) (*VerifiedFinding
 
 	loopRes, err := RunLoop(ctx, v.client, reg, verifierSystemPrompt, userPrompt, LoopConfig{
 		Name:      "VerifierAgent",
-		MaxSteps:  10,
-		MaxTokens: 32000,
+		MaxSteps:  12,
+		MaxTokens: v.MaxTokens,
+		OnTrace:   v.OnTrace,
 	})
 	if err != nil {
 		return nil, loopRes, err

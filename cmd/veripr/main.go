@@ -23,6 +23,8 @@ func main() {
 		dockerImage = flag.String("image", "golang:1.22", "Docker image used when -sandbox=docker")
 		model       = flag.String("model", envOrDefault("LLM_MODEL", "gpt-4o-mini"), "LLM model name")
 		baseURL     = flag.String("base-url", envOrDefault("LLM_BASE_URL", "https://api.openai.com/v1"), "OpenAI-compatible API base URL")
+		maxTokens   = flag.Int("max-tokens", 200000, "Cumulative token budget per agent run")
+		verbose     = flag.Bool("verbose", true, "Print live agent step traces to stderr")
 	)
 	flag.Parse()
 
@@ -51,8 +53,18 @@ func main() {
 		log.Fatalf("init workspace: %v", err)
 	}
 
+	opts := agent.PipelineOptions{
+		MaxTokensPerAgent: *maxTokens,
+	}
+	if *verbose {
+		opts.OnTrace = func(ev agent.TraceEvent) {
+			log.Printf("[%s step=%d %s] %s (tokens=%d, dur=%s)",
+				ev.AgentName, ev.Step, ev.Kind, ev.Detail, ev.Tokens, ev.Duration.Round(1e6))
+		}
+	}
+
 	client := llm.NewOpenAIClient(*baseURL, apiKey, *model)
-	pipeline := agent.NewPipeline(client, ws)
+	pipeline := agent.NewPipeline(client, ws, opts)
 
 	report, err := pipeline.Run(context.Background(), diffText)
 	if err != nil {

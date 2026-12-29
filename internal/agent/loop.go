@@ -31,6 +31,7 @@ type LoopConfig struct {
 	Name      string
 	MaxSteps  int
 	MaxTokens int
+	OnTrace   func(TraceEvent)
 }
 
 // LoopResult holds the final assistant output and execution telemetry.
@@ -54,7 +55,7 @@ func RunLoop(
 		cfg.MaxSteps = 8
 	}
 	if cfg.MaxTokens <= 0 {
-		cfg.MaxTokens = 32000
+		cfg.MaxTokens = 150000
 	}
 
 	messages := []llm.Message{
@@ -80,14 +81,18 @@ func RunLoop(
 		}
 
 		res.TotalTokens += resp.Usage.TotalTokens
-		res.Traces = append(res.Traces, TraceEvent{
+		llmEvent := TraceEvent{
 			AgentName: cfg.Name,
 			Step:      step,
 			Kind:      "llm",
 			Detail:    fmt.Sprintf("tool_calls=%d", len(resp.Message.ToolCalls)),
 			Duration:  time.Since(start),
 			Tokens:    resp.Usage.TotalTokens,
-		})
+		}
+		res.Traces = append(res.Traces, llmEvent)
+		if cfg.OnTrace != nil {
+			cfg.OnTrace(llmEvent)
+		}
 
 		messages = append(messages, resp.Message)
 
@@ -109,13 +114,17 @@ func RunLoop(
 				lastCallSig = sig
 			}
 
-			res.Traces = append(res.Traces, TraceEvent{
+			toolEvent := TraceEvent{
 				AgentName: cfg.Name,
 				Step:      step,
 				Kind:      "tool",
 				Detail:    fmt.Sprintf("%s(%s)", tc.Function.Name, truncateInline(tc.Function.Arguments, 120)),
 				Duration:  time.Since(toolStart),
-			})
+			}
+			res.Traces = append(res.Traces, toolEvent)
+			if cfg.OnTrace != nil {
+				cfg.OnTrace(toolEvent)
+			}
 
 			messages = append(messages, llm.Message{
 				Role:       llm.RoleTool,

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/veripr/veripr/internal/llm"
@@ -24,10 +25,28 @@ type Pipeline struct {
 	ws       *sandbox.Workspace
 }
 
-func NewPipeline(client llm.Client, ws *sandbox.Workspace) *Pipeline {
+// PipelineOptions configures token budgets and live trace callbacks.
+type PipelineOptions struct {
+	MaxTokensPerAgent int
+	OnTrace           func(TraceEvent)
+}
+
+func NewPipeline(client llm.Client, ws *sandbox.Workspace, opts ...PipelineOptions) *Pipeline {
+	rev := NewReviewAgent(client, ws)
+	ver := NewVerifierAgent(client, ws)
+	for _, opt := range opts {
+		if opt.MaxTokensPerAgent > 0 {
+			rev.MaxTokens = opt.MaxTokensPerAgent
+			ver.MaxTokens = opt.MaxTokensPerAgent
+		}
+		if opt.OnTrace != nil {
+			rev.OnTrace = opt.OnTrace
+			ver.OnTrace = opt.OnTrace
+		}
+	}
 	return &Pipeline{
-		reviewer: NewReviewAgent(client, ws),
-		verifier: NewVerifierAgent(client, ws),
+		reviewer: rev,
+		verifier: ver,
 		ws:       ws,
 	}
 }
@@ -61,6 +80,10 @@ func (p *Pipeline) Run(ctx context.Context, diff string) (*Report, error) {
 			report.Traces = append(report.Traces, verRes.Traces...)
 		}
 		if err != nil {
+			if errors.Is(err, ErrTokenBudgetHit) || errors.Is(err, ErrMaxStepsExceeded) {
+				report.FilteredCount++
+				continue
+			}
 			return report, fmt.Errorf("verify stage (%s:%d): %w", f.File, f.Line, err)
 		}
 
