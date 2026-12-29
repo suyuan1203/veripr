@@ -1,0 +1,21 @@
+# Binaries
+/bin/
+/veripr
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Test artifacts
+*.test
+*.out
+coverage.txt
+
+# Environment and secrets
+.env
+.env.local
+
+# IDE and OS files
+.DS_Store
+.idea/
+.vscode/
