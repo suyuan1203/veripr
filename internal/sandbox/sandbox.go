@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // ExecResult holds the result of running a command inside the sandbox.
@@ -26,6 +27,9 @@ type Runner interface {
 type Workspace struct {
 	root   string
 	runner Runner
+
+	mu           sync.Mutex
+	createdTests map[string]struct{}
 }
 
 // NewWorkspace creates a jailed workspace rooted at rootDir.
@@ -39,8 +43,9 @@ func NewWorkspace(rootDir string, runner Runner) (*Workspace, error) {
 		return nil, fmt.Errorf("workspace root must be an existing directory: %s", absRoot)
 	}
 	return &Workspace{
-		root:   absRoot,
-		runner: runner,
+		root:         absRoot,
+		runner:       runner,
+		createdTests: make(map[string]struct{}),
 	}, nil
 }
 
@@ -176,10 +181,34 @@ func (w *Workspace) WriteTestFile(relPath, content string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(safePath), 0o755); err != nil {
 		return "", fmt.Errorf("create parent directory: %w", err)
 	}
+	_, statErr := os.Stat(safePath)
+	existedBefore := statErr == nil
+
 	if err := os.WriteFile(safePath, []byte(content), 0o644); err != nil {
 		return "", fmt.Errorf("write test file: %w", err)
 	}
+	if !existedBefore {
+		w.mu.Lock()
+		w.createdTests[safePath] = struct{}{}
+		w.mu.Unlock()
+	}
 	return fmt.Sprintf("ok: wrote %d bytes to %s", len(content), relPath), nil
+}
+
+// CleanupCreatedTests removes any *_test.go files created by WriteTestFile so
+// verifying one finding never contaminates subsequent findings.
+func (w *Workspace) CleanupCreatedTests() {
+	w.mu.Lock()
+	paths := make([]string, 0, len(w.createdTests))
+	for p := range w.createdTests {
+		paths = append(paths, p)
+	}
+	w.createdTests = make(map[string]struct{})
+	w.mu.Unlock()
+
+	for _, p := range paths {
+		_ = os.Remove(p)
+	}
 }
 
 // EditTestFile applies a unique search-and-replace edit to a *_test.go file.

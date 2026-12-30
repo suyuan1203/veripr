@@ -53,4 +53,10 @@ func TestWorkspacePathJailAndEditGuards(t *testing.T) {
 	if !strings.Contains(got, "return 2") {
 		t.Fatalf("expected updated content, got:\n%s", got)
 	}
+
+	// 6. CleanupCreatedTests removes newly generated *_test.go files.
+	ws.CleanupCreatedTests()
+	if _, err := ws.ReadFile("repro_test.go", 1, 10); err == nil {
+		t.Fatalf("expected repro_test.go to be removed after CleanupCreatedTests")
+	}
 }

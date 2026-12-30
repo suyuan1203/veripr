@@ -145,18 +145,39 @@ func truncateInline(s string, maxLen int) string {
 	return s[:maxLen] + "..."
 }
 
-// extractJSON strips optional markdown code fences around a JSON payload.
+// extractJSON extracts a JSON object or array from model output,
+// handling leading/trailing prose and optional markdown code fences.
 func extractJSON(raw string) string {
 	trimmed := strings.TrimSpace(raw)
-	if strings.HasPrefix(trimmed, "```") {
-		lines := strings.Split(trimmed, "\n")
-		if len(lines) >= 2 {
-			lines = lines[1:]
+
+	// 1. Prefer an explicit fenced code block anywhere in the response.
+	if start := strings.Index(trimmed, "```"); start != -1 {
+		rest := trimmed[start+3:]
+		if nl := strings.IndexByte(rest, '\n'); nl != -1 {
+			rest = rest[nl+1:]
 		}
-		if len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "```" {
-			lines = lines[:len(lines)-1]
+		if end := strings.Index(rest, "```"); end != -1 {
+			candidate := strings.TrimSpace(rest[:end])
+			if strings.HasPrefix(candidate, "{") || strings.HasPrefix(candidate, "[") {
+				return candidate
+			}
 		}
-		trimmed = strings.Join(lines, "\n")
 	}
-	return strings.TrimSpace(trimmed)
+
+	// 2. Fall back to slicing the outermost JSON array or object.
+	objStart := strings.IndexByte(trimmed, '{')
+	arrStart := strings.IndexByte(trimmed, '[')
+
+	if arrStart != -1 && (objStart == -1 || arrStart < objStart) {
+		if arrEnd := strings.LastIndexByte(trimmed, ']'); arrEnd > arrStart {
+			return strings.TrimSpace(trimmed[arrStart : arrEnd+1])
+		}
+	}
+	if objStart != -1 {
+		if objEnd := strings.LastIndexByte(trimmed, '}'); objEnd > objStart {
+			return strings.TrimSpace(trimmed[objStart : objEnd+1])
+		}
+	}
+
+	return trimmed
 }

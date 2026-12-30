@@ -72,9 +72,10 @@ func (p *Pipeline) Run(ctx context.Context, diff string) (*Report, error) {
 		return report, fmt.Errorf("review stage: %w", err)
 	}
 
-	// Step 3: Verify each suspected finding inside the sandbox.
+	// Step 3: Verify each suspected finding inside a clean sandbox.
 	for _, f := range findings {
 		verified, verRes, err := p.verifier.Verify(ctx, f)
+		p.ws.CleanupCreatedTests()
 		if verRes != nil {
 			report.TotalTokens += verRes.TotalTokens
 			report.Traces = append(report.Traces, verRes.Traces...)

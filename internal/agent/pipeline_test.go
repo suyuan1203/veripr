@@ -183,3 +183,25 @@ func mustJSON(v any) string {
 	}
 	return string(b)
 }
+
+func TestExtractJSONWithProseAndFences(t *testing.T) {
+	raw := "The evidence is decisive: race detected.\n\n```json\n{\"status\":\"VERIFIED_BUG\",\"test_file\":\"a_test.go\",\"evidence\":\"race\"}\n```\n"
+	got := extractJSON(raw)
+	var parsed map[string]string
+	if err := json.Unmarshal([]byte(got), &parsed); err != nil {
+		t.Fatalf("failed to parse extracted JSON: %v (got=%q)", err, got)
+	}
+	if parsed["status"] != "VERIFIED_BUG" {
+		t.Fatalf("expected VERIFIED_BUG, got %q", parsed["status"])
+	}
+
+	rawArr := "Summary:\n[{\"file\":\"handler.go\",\"line\":10}]\nDone."
+	gotArr := extractJSON(rawArr)
+	var arr []map[string]any
+	if err := json.Unmarshal([]byte(gotArr), &arr); err != nil {
+		t.Fatalf("failed to parse extracted array: %v (got=%q)", err, gotArr)
+	}
+	if len(arr) != 1 {
+		t.Fatalf("expected 1 item, got %d", len(arr))
+	}
+}
