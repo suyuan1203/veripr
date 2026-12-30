@@ -40,18 +40,29 @@ type Case struct {
 	RepoDir string
 }
 
+// ReportedFinding records a single finding emitted by the evaluated system for auditability.
+type ReportedFinding struct {
+	File     string `json:"file"`
+	Line     int    `json:"line"`
+	Category string `json:"category"`
+	Reason   string `json:"reason"`
+	Evidence string `json:"evidence,omitempty"`
+	Matched  bool   `json:"matched"`
+}
+
 // CaseResult captures the graded outcome for one case under one system (baseline or veripr).
 type CaseResult struct {
-	CaseName       string `json:"case_name"`
-	Kind           string `json:"kind"`
-	ExpectedCount  int    `json:"expected_count"`
-	ReportedCount  int    `json:"reported_count"`
-	TruePositives  int    `json:"true_positives"`
-	FalsePositives int    `json:"false_positives"`
-	FalseNegatives int    `json:"false_negatives"`
-	DurationMs     int64  `json:"duration_ms"`
-	TotalTokens    int    `json:"total_tokens"`
-	Error          string `json:"error,omitempty"`
+	CaseName         string            `json:"case_name"`
+	Kind             string            `json:"kind"`
+	ExpectedCount    int               `json:"expected_count"`
+	ReportedCount    int               `json:"reported_count"`
+	TruePositives    int               `json:"true_positives"`
+	FalsePositives   int               `json:"false_positives"`
+	FalseNegatives   int               `json:"false_negatives"`
+	DurationMs       int64             `json:"duration_ms"`
+	TotalTokens      int               `json:"total_tokens"`
+	ReportedFindings []ReportedFinding `json:"reported_findings,omitempty"`
+	Error            string            `json:"error,omitempty"`
 }
 
 // Summary aggregates benchmark metrics across all cases for one system.
@@ -163,7 +174,16 @@ func RunBaseline(ctx context.Context, client llm.Client, c Case) CaseResult {
 		}
 	}
 
-	return GradeFindings(c.Spec, findings, dur, resp.Usage.TotalTokens)
+	reported := make([]ReportedFinding, 0, len(findings))
+	for _, f := range findings {
+		reported = append(reported, ReportedFinding{
+			File:     f.File,
+			Line:     f.Line,
+			Category: f.Category,
+			Reason:   f.Reason,
+		})
+	}
+	return GradeReported(c.Spec, reported, dur, resp.Usage.TotalTokens)
 }
 
 // RunVeriPR copies the case repo into a temporary directory and runs the full sandboxed VeriPR pipeline.
@@ -221,20 +241,41 @@ func RunVeriPR(
 		}
 	}
 
-	findings := make([]agent.Finding, 0, len(report.VerifiedFindings))
+	reported := make([]ReportedFinding, 0, len(report.VerifiedFindings))
 	for _, vf := range report.VerifiedFindings {
-		findings = append(findings, vf.Finding)
+		reported = append(reported, ReportedFinding{
+			File:     vf.File,
+			Line:     vf.Line,
+			Category: vf.Category,
+			Reason:   vf.Reason,
+			Evidence: vf.Evidence,
+		})
 	}
-	return GradeFindings(c.Spec, findings, dur, report.TotalTokens)
+	return GradeReported(c.Spec, reported, dur, report.TotalTokens)
 }
 
-// GradeFindings scores reported findings against the ground-truth ExpectedBugs.
+// GradeFindings scores plain agent.Finding slices against the ground-truth ExpectedBugs.
 func GradeFindings(spec CaseSpec, reported []agent.Finding, durationMs int64, totalTokens int) CaseResult {
+	items := make([]ReportedFinding, 0, len(reported))
+	for _, f := range reported {
+		items = append(items, ReportedFinding{
+			File:     f.File,
+			Line:     f.Line,
+			Category: f.Category,
+			Reason:   f.Reason,
+		})
+	}
+	return GradeReported(spec, items, durationMs, totalTokens)
+}
+
+// GradeReported scores reported findings (including optional sandbox evidence) against ExpectedBugs.
+func GradeReported(spec CaseSpec, reported []ReportedFinding, durationMs int64, totalTokens int) CaseResult {
 	matchedExpected := make([]bool, len(spec.ExpectedBugs))
+	graded := make([]ReportedFinding, len(reported))
 	tp := 0
 	fp := 0
 
-	for _, f := range reported {
+	for idx, f := range reported {
 		matched := false
 		for i, exp := range spec.ExpectedBugs {
 			if matchedExpected[i] {
@@ -250,23 +291,26 @@ func GradeFindings(spec CaseSpec, reported []agent.Finding, durationMs int64, to
 		if !matched {
 			fp++
 		}
+		f.Matched = matched
+		graded[idx] = f
 	}
 
 	fn := len(spec.ExpectedBugs) - tp
 	return CaseResult{
-		CaseName:       spec.Name,
-		Kind:           spec.Kind,
-		ExpectedCount:  len(spec.ExpectedBugs),
-		ReportedCount:  len(reported),
-		TruePositives:  tp,
-		FalsePositives: fp,
-		FalseNegatives: fn,
-		DurationMs:     durationMs,
-		TotalTokens:    totalTokens,
+		CaseName:         spec.Name,
+		Kind:             spec.Kind,
+		ExpectedCount:    len(spec.ExpectedBugs),
+		ReportedCount:    len(reported),
+		TruePositives:    tp,
+		FalsePositives:   fp,
+		FalseNegatives:   fn,
+		DurationMs:       durationMs,
+		TotalTokens:      totalTokens,
+		ReportedFindings: graded,
 	}
 }
 
-func findingMatches(f agent.Finding, exp ExpectedBug) bool {
+func findingMatches(f ReportedFinding, exp ExpectedBug) bool {
 	if filepath.Clean(f.File) != filepath.Clean(exp.File) {
 		return false
 	}
@@ -359,9 +403,37 @@ func FormatMarkdown(summaries []Summary) string {
 				float64(r.DurationMs)/1000.0, r.TotalTokens, note,
 			)
 		}
+
+		fmt.Fprintf(&b, "\n### Reported Findings: %s\n\n", s.System)
+		anyFinding := false
+		for _, r := range s.Results {
+			if len(r.ReportedFindings) == 0 {
+				continue
+			}
+			anyFinding = true
+			fmt.Fprintf(&b, "- **`%s`** (%s):\n", r.CaseName, r.Kind)
+			for _, f := range r.ReportedFindings {
+				tag := "FP"
+				if f.Matched {
+					tag = "TP"
+				}
+				fmt.Fprintf(&b, "  - `[%s]` `%s:%d` (`%s`): %s\n",
+					tag, f.File, f.Line, f.Category, singleLine(f.Reason))
+				if f.Evidence != "" {
+					fmt.Fprintf(&b, "    - *Evidence*: %s\n", singleLine(f.Evidence))
+				}
+			}
+		}
+		if !anyFinding {
+			b.WriteString("_No findings reported._\n")
+		}
 	}
 
 	return b.String()
+}
+
+func singleLine(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }
 
 func stripFences(raw string) string {

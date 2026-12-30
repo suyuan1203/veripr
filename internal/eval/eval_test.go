@@ -78,7 +78,11 @@ func TestGradeAndSummarizeMetrics(t *testing.T) {
 	}
 
 	md := FormatMarkdown([]Summary{summary})
-	if !strings.Contains(md, "# VeriPR Evaluation Report") || !strings.Contains(md, "01_nil_pointer") {
+	if !strings.Contains(md, "# VeriPR Evaluation Report") ||
+		!strings.Contains(md, "01_nil_pointer") ||
+		!strings.Contains(md, "### Reported Findings: Baseline") ||
+		!strings.Contains(md, "`[TP]` `handler.go:10`") ||
+		!strings.Contains(md, "`[FP]` `handler.go:10`") {
 		t.Fatalf("unexpected markdown output:\n%s", md)
 	}
 }
