@@ -59,4 +59,16 @@ export LLM_MODEL="gpt-4o-mini"
 go run ./cmd/eval -cases eval/cases -mode both -sandbox local -out eval/report.md
 ```
 
+### 5. Run Vue 3 Trace Dashboard
+
+Start the Go HTTP server (`go run ./cmd/server -addr :8080 -sandbox local`), then in another terminal:
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173` to trigger reviews, watch live SSE agent traces, and inspect sandbox-verified findings.
+
 Switch `-sandbox docker` once Docker is installed to execute tests in an ephemeral `--network=none` container with CPU/memory/PID limits.
